@@ -355,6 +355,37 @@ describe("resolveComposition", () => {
       expect(resolved.transcript?.audioKind).toBe("sung");
     });
 
+    it("turns known word times into one cue per line", async () => {
+      const comp = COMPOSITION.parse({
+        tracks: [
+          {
+            clips: [
+              { type: "composition", id: "s0", duration: 30, tracks: [{ clips: [graphic(1)] }] },
+            ],
+          },
+          { clips: [{ type: "audio", media_id: AUDIO_ID, volume: 1 }] },
+        ],
+        transcript: {
+          text: "two words\nthen more",
+          cues: [
+            [
+              { word: "two", start: 1, end: 1.5 },
+              { word: "words", start: 1.5, end: 2 },
+            ],
+            [
+              { word: "then", start: 3, end: 3.2 },
+              { word: "more", start: 3.2, end: 4 },
+            ],
+          ],
+        },
+      });
+      const resolved = await resolveComposition(comp);
+      expect(resolved.transcript?.cues).toMatchObject([
+        { text: "two words", start: 1, end: 2 },
+        { text: "then more", start: 3, end: 4 },
+      ]);
+    });
+
     it("flags a transcript with no audio to align to", async () => {
       const comp = COMPOSITION.parse({
         tracks: [

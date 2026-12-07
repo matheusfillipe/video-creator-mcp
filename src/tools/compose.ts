@@ -289,6 +289,25 @@ const TRANSCRIPT = z
       .describe(
         "sung = the audio is a SONG (vocals over music); the vocals are isolated before aligning so the words land on the beat (use this for karaoke over a real song). speech = plain spoken audio, aligned directly. Sung adds a separation pass (~real-time, CPU).",
       ),
+    cues: z
+      .array(
+        z
+          .array(
+            z
+              .object({
+                word: z.string().min(1),
+                start: z.number().min(0),
+                end: z.number().min(0),
+              })
+              .strict(),
+          )
+          .min(1),
+      )
+      .min(1)
+      .optional()
+      .describe(
+        "When each word is heard, in seconds, for audio whose word times you already know: one list of words per caption line. The words are then shown at these times and the audio is not aligned.",
+      ),
     caption: CAPTION_STYLE_FIELDS.optional().describe(
       "Style for the words. Defaults to karaoke highlight, centered.",
     ),
@@ -390,7 +409,13 @@ interface ResolvedComposition {
   findings: Finding[];
   scenes: ResolvedScene[];
   music?: { mediaId: string; volume: number };
-  transcript?: { text: string; mediaId: string; style: CueStyle; audioKind: "speech" | "sung" };
+  transcript?: {
+    text: string;
+    mediaId: string;
+    style: CueStyle;
+    audioKind: "speech" | "sung";
+    cues?: Cue[];
+  };
   leadInSec: number;
   resolution: z.infer<typeof RESOLUTION>;
   fps: number;
@@ -622,6 +647,9 @@ export async function resolveComposition(comp: Composition): Promise<ResolvedCom
         mediaId: transcriptMediaId,
         style: toCueStyle(spec),
         audioKind: comp.transcript.audio_kind,
+        cues: comp.transcript.cues?.flatMap((words) =>
+          groupIntoCues(words, { maxChars: Number.POSITIVE_INFINITY, maxWords: words.length }),
+        ),
       };
     }
   }
@@ -1265,6 +1293,24 @@ async function publishReferencedMedia(
   return { media, errors };
 }
 
+// A song is a bad alignment target (wav2vec2 hears the backing track as noise), so isolate the
+// vocals first; the stem is only the alignment reference, the played audio is still the mix.
+async function alignTranscript(
+  transcript: NonNullable<ResolvedComposition["transcript"]>,
+  audioPath: string,
+  width: number,
+  height: number,
+): Promise<Cue[]> {
+  const fontSize = Math.max(22, Math.round((height / 26) * transcript.style.fontScale));
+  const separated = transcript.audioKind === "sung" ? await separateVocals(audioPath) : undefined;
+  try {
+    const words = await alignWords(separated?.path ?? audioPath, transcript.text);
+    return groupIntoCues(words, { maxChars: 2 * charsPerLine(width, fontSize), maxWords: 14 });
+  } finally {
+    await separated?.cleanup();
+  }
+}
+
 async function renderComposition(
   resolved: ResolvedComposition,
   composition: Composition,
@@ -1449,19 +1495,10 @@ async function renderComposition(
       );
     }
     const style = resolved.transcript.style;
-    const fontSize = Math.max(22, Math.round((h / 26) * style.fontScale));
-    // A song is a bad alignment target (wav2vec2 hears the backing track as noise), so isolate the
-    // vocals first; the stem is only the alignment reference, the played audio is still the mix.
-    const separated =
-      resolved.transcript.audioKind === "sung" ? await separateVocals(audioMeta.path) : undefined;
-    try {
-      const alignPath = separated?.path ?? audioMeta.path;
-      const words = await alignWords(alignPath, resolved.transcript.text);
-      const cues = groupIntoCues(words, { maxChars: 2 * charsPerLine(w, fontSize), maxWords: 14 });
-      for (const cue of cues) captions.push({ ...cue, style });
-    } finally {
-      await separated?.cleanup();
-    }
+    const cues =
+      resolved.transcript.cues ??
+      (await alignTranscript(resolved.transcript, audioMeta.path, w, h));
+    for (const cue of cues) captions.push({ ...cue, style });
   }
 
   // Clamp only after the cues sit on the final timeline: a negative caption offset may

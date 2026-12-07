@@ -104,7 +104,7 @@ Download a video/image/audio from any yt-dlp-compatible URL (YouTube, TikTok, X,
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `url` | string | yes |  | Source URL (any yt-dlp source or direct media link). |
+| `url` | string | yes |  | Source URL (any yt-dlp source or direct media link), or a base64 data: URL holding the file itself, which is kept whole. |
 | `start` | number | no |  | Window start, seconds. |
 | `end` | number | no |  | Window end, seconds. |
 | `audio` | boolean | no | `true` | Include the audio stream. Set false for clips rendered muted (faster). |

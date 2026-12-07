@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { config } from "../../src/config.js";
-import { loadMeta, parseFrameRate, sectionArg, ytdlpFormat } from "../../src/services/media.js";
+import {
+  downloadMedia,
+  loadMeta,
+  parseFrameRate,
+  sectionArg,
+  ytdlpFormat,
+} from "../../src/services/media.js";
 
 describe("loadMeta", () => {
   it("refreshes the item's age so the cache sweep keeps what is still used", async () => {
@@ -22,6 +28,28 @@ describe("loadMeta", () => {
       config.mediaCacheDir = previous;
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("downloadMedia", () => {
+  it("keeps the file a data: URL holds", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "vcm-media-test-"));
+    const previous = config.mediaCacheDir;
+    config.mediaCacheDir = dir;
+    try {
+      const pixel = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+      const meta = await downloadMedia({ url: `data:image/gif;base64,${pixel}` });
+      expect(meta.filename).toMatch(/\.gif$/);
+      expect((await stat(meta.path)).size).toBe(Buffer.from(pixel, "base64").length);
+      expect(meta.url).toBe("data:image/gif");
+    } finally {
+      config.mediaCacheDir = previous;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a data: URL that is no media", async () => {
+    await expect(downloadMedia({ url: "data:text/html;base64,AAAA" })).rejects.toThrow("data:");
   });
 });
 

@@ -22,6 +22,10 @@ export function contentTypeForExt(ext: string): string {
   return CONTENT_TYPES[ext.toLowerCase()] ?? "application/octet-stream";
 }
 
+export function extForContentType(contentType: string): string | undefined {
+  return Object.keys(CONTENT_TYPES).find((ext) => CONTENT_TYPES[ext] === contentType);
+}
+
 export function contentTypeForFilename(filename: string): string {
   return contentTypeForExt(extname(filename));
 }

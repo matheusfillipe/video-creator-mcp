@@ -15,6 +15,7 @@ import { cacheId } from "../lib/cacheId.js";
 import { ExecError, run } from "../lib/exec.js";
 import { unlinkIfExists } from "../lib/fs.js";
 import { withLock } from "../lib/lock.js";
+import { extForContentType } from "../lib/mime.js";
 import { assertSafeUrl } from "../lib/net.js";
 import { Limiter } from "../lib/queue.js";
 import type { MediaMeta, MediaSummary, ProbeInfo } from "../types.js";
@@ -288,6 +289,18 @@ async function trimMedia(
   return outFile;
 }
 
+const DATA_URL_RE = /^data:([^;,]+);base64,(.+)$/s;
+
+async function storeDataUrl(url: string): Promise<MediaMeta> {
+  const [, contentType = "", payload = ""] = DATA_URL_RE.exec(url) ?? [];
+  const ext = extForContentType(contentType);
+  if (!ext) {
+    throw new Error("A data: URL must be base64 video, audio or an image, like data:audio/mpeg");
+  }
+  const buffer = Buffer.from(payload, "base64");
+  return writeMediaFromBuffer({ idSeed: url, buffer, ext, sourceUrl: `data:${contentType}` });
+}
+
 export async function downloadMedia(params: {
   url: string;
   start?: number;
@@ -296,6 +309,7 @@ export async function downloadMedia(params: {
 }): Promise<MediaMeta> {
   const { url, start, end } = params;
   const audio = params.audio ?? true;
+  if (url.startsWith("data:")) return storeDataUrl(url);
   await assertSafeUrl(url);
   const mediaId = cacheId(url, start ?? null, end ?? null, audio ? "a" : "v");
 
