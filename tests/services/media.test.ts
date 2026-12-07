@@ -1,7 +1,7 @@
 import { mkdtemp, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { config } from "../../src/config.js";
 import {
   downloadMedia,
@@ -10,6 +10,11 @@ import {
   sectionArg,
   ytdlpFormat,
 } from "../../src/services/media.js";
+
+vi.mock("../../src/lib/exec.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/exec.js")>()),
+  run: async () => ({ stdout: JSON.stringify({ format: {}, streams: [] }), stderr: "" }),
+}));
 
 describe("loadMeta", () => {
   it("refreshes the item's age so the cache sweep keeps what is still used", async () => {
